@@ -1,0 +1,7 @@
+platform :ios, '16.0'
+project 'Seyir.xcodeproj'
+
+target 'Seyir' do
+  use_frameworks!
+  pod 'MobileVLCKit', '~> 3.6.0'
+end

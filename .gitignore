@@ -1,0 +1,9 @@
+ios/build/
+ios/Pods/
+ios/Seyir.xcodeproj/
+ios/Seyir.xcworkspace/
+ios/Cekirdek.xcframework/
+ios/Podfile.lock
+*.ipa
+Payload/
+.DS_Store
