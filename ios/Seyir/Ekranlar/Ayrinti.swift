@@ -68,16 +68,20 @@ struct DetailView: View {
 
     private func movieActions(_ m: Meta) -> some View {
         HStack {
-            Button {
-                streamsFor = StreamTarget(meta: m.preview, videoId: m.videos?.first?.id ?? m.id, title: m.name,
-                                          startMs: lib?.videoId == (m.videos?.first?.id ?? m.id) ? (lib?.timeOffset ?? 0) : 0)
-            } label: {
-                Label(resumeLabel(for: m.videos?.first?.id ?? m.id) ?? "Kaynakları göster", systemImage: "play.fill")
+            Button { openMovie(m) } label: {
+                Label(resumeLabel(for: movieVideoId(m)) ?? "Kaynakları göster", systemImage: "play.fill")
                     .frame(minWidth: 220)
             }
             .buttonStyle(.borderedProminent).controlSize(.large)
         }
         .padding(.horizontal)
+    }
+
+    private func movieVideoId(_ m: Meta) -> String { m.videos?.first?.id ?? m.id }
+
+    private func openMovie(_ m: Meta) {
+        let vid: String = movieVideoId(m)
+        streamsFor = StreamTarget(meta: m.preview, videoId: vid, title: m.name, startMs: resumeItem(vid)?.timeOffset ?? 0)
     }
 
     private func resumeLabel(for videoId: String) -> String? {
@@ -87,7 +91,7 @@ struct DetailView: View {
 
     private func episodes(_ m: Meta) -> some View {
         let vids = m.videos ?? []
-        let seasons = Array(Set(vids.map { $0.season ?? 0 })).sorted { a, b in a == 0 ? false : b == 0 ? true : a < b }
+        let seasons: [Int] = seasonList(vids)
         return VStack(alignment: .leading, spacing: 12) {
             if seasons.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -102,12 +106,9 @@ struct DetailView: View {
                 }
             }
             LazyVStack(spacing: 10) {
-                ForEach(vids.filter { ($0.season ?? 0) == season || seasons.count <= 1 }) { v in
-                    Button {
-                        streamsFor = StreamTarget(meta: m.preview, videoId: v.id, title: "\(m.name) · S\(v.season ?? 0)B\(v.episode ?? 0)",
-                                                  startMs: lib?.videoId == v.id ? (lib?.timeOffset ?? 0) : 0)
-                    } label: { EpisodeRow(video: v, resume: lib?.videoId == v.id ? lib : nil) }
-                    .buttonStyle(.plain)
+                ForEach(shownVideos(vids, single: seasons.count <= 1)) { v in
+                    Button { openEpisode(m, v) } label: { EpisodeRow(video: v, resume: resumeItem(v.id)) }
+                        .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal)
@@ -116,6 +117,27 @@ struct DetailView: View {
             if let last = lib?.videoId, let v = vids.first(where: { $0.id == last }) { season = v.season ?? season }
             else if !seasons.contains(season), let f = seasons.first { season = f }
         }
+    }
+
+    /// Sezonlar artan sırada; "özel" bölümler (0) en sonda.
+    private func seasonList(_ vids: [Video]) -> [Int] {
+        let all: Set<Int> = Set(vids.map { $0.season ?? 0 })
+        let normal: [Int] = all.filter { $0 > 0 }.sorted()
+        return all.contains(0) ? normal + [0] : normal
+    }
+
+    private func shownVideos(_ vids: [Video], single: Bool) -> [Video] {
+        single ? vids : vids.filter { ($0.season ?? 0) == season }
+    }
+
+    private func resumeItem(_ videoId: String) -> LibItem? {
+        lib?.videoId == videoId ? lib : nil
+    }
+
+    private func openEpisode(_ m: Meta, _ v: Video) {
+        let title: String = "\(m.name) · S\(v.season ?? 0)B\(v.episode ?? 0)"
+        let start: Int = resumeItem(v.id)?.timeOffset ?? 0
+        streamsFor = StreamTarget(meta: m.preview, videoId: v.id, title: title, startMs: start)
     }
 
     private func load() async {
@@ -209,6 +231,27 @@ struct StreamsSheet: View {
             .toolbar { Button("Kapat") { dismiss() } }
         }
         .task { await load() }
+    }
+
+    /// Sezonlar artan sırada; "özel" bölümler (0) en sonda.
+    private func seasonList(_ vids: [Video]) -> [Int] {
+        let all: Set<Int> = Set(vids.map { $0.season ?? 0 })
+        let normal: [Int] = all.filter { $0 > 0 }.sorted()
+        return all.contains(0) ? normal + [0] : normal
+    }
+
+    private func shownVideos(_ vids: [Video], single: Bool) -> [Video] {
+        single ? vids : vids.filter { ($0.season ?? 0) == season }
+    }
+
+    private func resumeItem(_ videoId: String) -> LibItem? {
+        lib?.videoId == videoId ? lib : nil
+    }
+
+    private func openEpisode(_ m: Meta, _ v: Video) {
+        let title: String = "\(m.name) · S\(v.season ?? 0)B\(v.episode ?? 0)"
+        let start: Int = resumeItem(v.id)?.timeOffset ?? 0
+        streamsFor = StreamTarget(meta: m.preview, videoId: v.id, title: title, startMs: start)
     }
 
     private func load() async {
