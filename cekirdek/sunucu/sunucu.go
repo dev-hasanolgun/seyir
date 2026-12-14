@@ -85,6 +85,12 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/stats", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.engine.Stats()) })
 	m.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.engine.Settings()) })
 	m.HandleFunc("PUT /api/settings", s.putSettings)
+	m.HandleFunc("GET /api/debug", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]string{"text": s.engine.Status()})
+	})
+	m.HandleFunc("POST /api/debug/probe", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, s.engine.Probe(r.Context()))
+	})
 	m.HandleFunc("GET /stream/{hash}/{idx}", s.stream)
 }
 

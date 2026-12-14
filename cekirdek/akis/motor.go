@@ -71,6 +71,8 @@ func New(dataDir string, s Settings) (*Engine, error) {
 	cfg.UploadRateLimiter = e.up
 	cfg.EstablishedConnsPerTorrent = 80
 	cfg.HalfOpenConnsPerTorrent = 40
+	// UPnP: CGNAT arkasında işe yaramaz; iOS'ta da "yerel ağ" izni sorduruyor.
+	cfg.NoDefaultPortForwarding = true
 	cl, err := torrent.NewClient(cfg)
 	if err != nil {
 		return nil, err
