@@ -233,27 +233,6 @@ struct StreamsSheet: View {
         .task { await load() }
     }
 
-    /// Sezonlar artan sırada; "özel" bölümler (0) en sonda.
-    private func seasonList(_ vids: [Video]) -> [Int] {
-        let all: Set<Int> = Set(vids.map { $0.season ?? 0 })
-        let normal: [Int] = all.filter { $0 > 0 }.sorted()
-        return all.contains(0) ? normal + [0] : normal
-    }
-
-    private func shownVideos(_ vids: [Video], single: Bool) -> [Video] {
-        single ? vids : vids.filter { ($0.season ?? 0) == season }
-    }
-
-    private func resumeItem(_ videoId: String) -> LibItem? {
-        lib?.videoId == videoId ? lib : nil
-    }
-
-    private func openEpisode(_ m: Meta, _ v: Video) {
-        let title: String = "\(m.name) · S\(v.season ?? 0)B\(v.episode ?? 0)"
-        let start: Int = resumeItem(v.id)?.timeOffset ?? 0
-        streamsFor = StreamTarget(meta: m.preview, videoId: v.id, title: title, startMs: start)
-    }
-
     private func load() async {
         state = .loading
         do {
