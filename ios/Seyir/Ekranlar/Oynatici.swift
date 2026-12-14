@@ -64,6 +64,17 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
+    /// Tanılama için oynatıcının o anki durumu.
+    func describe() -> String {
+        [
+            "VLC: \(VLCMediaPlayerStateToString(player.state) ?? "?"), oynuyor: \(player.isPlaying), bekliyor: \(buffering)",
+            "Konum: \(clock(timeMs)) / \(clock(lengthMs)), başlangıç: \(clock(request.startMs))",
+            "Kaynak: \(request.stream.lines.first ?? "?")",
+            "Adres: \(request.stream.playUrl.map { u in u.replacingOccurrences(of: #"127\.0\.0\.1:\d+/[0-9a-f]+"#, with: "yerel", options: .regularExpression) } ?? "-")",
+            failed.map { "Hata: \($0)" } ?? "",
+        ].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
     func togglePlay() { player.isPlaying ? player.pause() : player.play() }
     func jump(_ sec: Int32) { sec > 0 ? player.jumpForward(sec) : player.jumpBackward(-sec) }
     func seek(fraction: Double) { player.position = Float(min(max(fraction, 0), 0.999)) }
@@ -165,6 +176,7 @@ struct PlayerView: View {
     @State private var controls = true
     @State private var hideTask: Task<Void, Never>?
     @State private var dragging: Double?
+    @State private var diagnostics = false
 
     init(request: PlayRequest) {
         _model = StateObject(wrappedValue: PlayerModel(request: request))
@@ -193,6 +205,12 @@ struct PlayerView: View {
         .statusBarHidden(!controls)
         .persistentSystemOverlays(.hidden)
         .onAppear { scheduleHide() }
+        .sheet(isPresented: $diagnostics) {
+            NavigationStack {
+                DiagnosticsView(extra: { model.describe() })
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Kapat") { diagnostics = false } } }
+            }
+        }
     }
 
     private var overlay: some View {
@@ -207,6 +225,7 @@ struct PlayerView: View {
                 }
                 .padding(.top, 10)
                 Spacer()
+                Button { diagnostics = true } label: { Image(systemName: "stethoscope").font(.title2).padding(12) }
                 audioMenu
                 subtitleMenu
             }

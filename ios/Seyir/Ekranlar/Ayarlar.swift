@@ -77,8 +77,11 @@ struct SettingsView: View {
 
 /// Torrent bağlantı testi ve motorun ayrıntılı durumu (kopyalanıp paylaşılabilir).
 struct DiagnosticsView: View {
+    /// Oynatıcıdan açılınca: oynatıcının o anki durumu (raporun başına eklenir).
+    var extra: (() -> String)? = nil
     @EnvironmentObject var core: Core
     @State private var steps: [String] = []
+    @State private var extraText = ""
     @State private var probing = false
     @State private var status = ""
 
@@ -87,11 +90,14 @@ struct DiagnosticsView: View {
     struct Empty: Encodable {}
 
     private var report: String {
-        (["Bağlantı testi:"] + steps + ["", status]).joined(separator: "\n")
+        ([extraText, "Bağlantı testi:"] + steps + ["", status]).joined(separator: "\n")
     }
 
     var body: some View {
         List {
+            if !extraText.isEmpty {
+                Section("Oynatıcı") { Text(extraText).font(.caption.monospaced()) }
+            }
             Section {
                 Button(probing ? "Deneniyor… (en çok 1 dk)" : "Bağlantı testini çalıştır") { Task { await probe() } }
                     .disabled(probing)
@@ -127,6 +133,7 @@ struct DiagnosticsView: View {
     }
 
     private func loadStatus() async {
+        extraText = extra?() ?? ""
         if let s: Status = try? await core.get("/api/debug") { status = s.text }
     }
 }

@@ -18,7 +18,17 @@ import (
 // Status: torrent istemcisinin ayrıntılı durumu (DHT düğümleri, tracker cevapları, eşler ve nereden geldikleri).
 func (e *Engine) Status() string {
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "Ağ arayüzleri:\n")
+	e.mu.Lock()
+	log := append([]string{}, e.reqLog...)
+	e.mu.Unlock()
+	fmt.Fprintf(&b, "Oynatıcının istekleri (eskiden yeniye):\n")
+	for _, l := range log {
+		fmt.Fprintf(&b, "  %s\n", l)
+	}
+	for _, st := range e.Stats() {
+		fmt.Fprintf(&b, "Torrent %s: eş %d (seed %d), ↓ %.1f Mbit/s, inen %.1f MB / %.1f MB\n", st.Hash[:8], st.Peers, st.Seeders, st.DownBps/1e6, float64(st.Completed)/1e6, float64(st.Length)/1e6)
+	}
+	fmt.Fprintf(&b, "\nAğ arayüzleri:\n")
 	if ifs, err := net.Interfaces(); err == nil {
 		for _, i := range ifs {
 			if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {

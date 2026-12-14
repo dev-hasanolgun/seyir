@@ -39,6 +39,7 @@ type Engine struct {
 	mu       sync.Mutex
 	settings Settings
 	items    map[string]*item
+	reqLog   []string // oynatıcının son istekleri (tanılama)
 }
 
 type item struct {
@@ -52,6 +53,9 @@ type item struct {
 }
 
 const workDir = "torrent"
+
+// configHook: ölçüm testlerinde ayarları denemek için.
+var configHook func(*torrent.ClientConfig)
 
 func New(dataDir string, s Settings) (*Engine, error) {
 	dir := filepath.Join(dataDir, workDir)
@@ -70,9 +74,17 @@ func New(dataDir string, s Settings) (*Engine, error) {
 	cfg.Seed = false
 	cfg.UploadRateLimiter = e.up
 	cfg.EstablishedConnsPerTorrent = 80
-	cfg.HalfOpenConnsPerTorrent = 40
+	// Eşlere daha hızlı bağlan: çoğu adres ulaşılmaz, beklemek yerine sıradakine geçilir (Ubuntu torrentinde ölçüldü).
+	cfg.HalfOpenConnsPerTorrent = 100
+	cfg.TotalHalfOpenConns = 200
+	cfg.DialRateLimiter = rate.NewLimiter(60, 60)
+	cfg.MinDialTimeout = 2 * time.Second
+	cfg.NominalDialTimeout = 6 * time.Second
 	// UPnP: CGNAT arkasında işe yaramaz; iOS'ta da "yerel ağ" izni sorduruyor.
 	cfg.NoDefaultPortForwarding = true
+	if configHook != nil {
+		configHook(cfg)
+	}
 	cl, err := torrent.NewClient(cfg)
 	if err != nil {
 		return nil, err
@@ -173,6 +185,13 @@ func PickFile(t *torrent.Torrent, idx int, name string) (*torrent.File, error) {
 func (e *Engine) ServeFile(w http.ResponseWriter, r *http.Request, hash string, f *torrent.File) {
 	e.use(hash, +1)
 	defer e.use(hash, -1)
+	cw := &countingWriter{ResponseWriter: w}
+	w = cw
+	start := time.Now()
+	defer func() {
+		e.logRequest(fmt.Sprintf("%s %s %s → %d, %.1f MB, %.1f sn, %v", start.Format("15:04:05"), hash[:8],
+			cmpOr(r.Header.Get("Range"), "tamamı"), cw.code, float64(cw.n)/1e6, time.Since(start).Seconds(), context.Cause(r.Context())))
+	}()
 	rd := f.NewReader()
 	defer rd.Close()
 	rd.SetContext(r.Context())
@@ -181,6 +200,38 @@ func (e *Engine) ServeFile(w http.ResponseWriter, r *http.Request, hash string, 
 	rd.SetReadahead(min(max(ra, 8<<20), 64<<20))
 	w.Header().Set("content-type", mimeOf(f.DisplayPath()))
 	http.ServeContent(w, r, path.Base(f.DisplayPath()), time.Time{}, rd)
+}
+
+type countingWriter struct {
+	http.ResponseWriter
+	n    int64
+	code int
+}
+
+func (c *countingWriter) WriteHeader(code int) { c.code = code; c.ResponseWriter.WriteHeader(code) }
+func (c *countingWriter) Write(b []byte) (int, error) {
+	if c.code == 0 {
+		c.code = 200
+	}
+	n, err := c.ResponseWriter.Write(b)
+	c.n += int64(n)
+	return n, err
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func (e *Engine) logRequest(s string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.reqLog = append(e.reqLog, s)
+	if len(e.reqLog) > 40 {
+		e.reqLog = e.reqLog[len(e.reqLog)-40:]
+	}
 }
 
 func mimeOf(name string) string {
