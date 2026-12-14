@@ -39,8 +39,10 @@ type Session struct {
 
 // APIError: hesap sunucusunun döndürdüğü hata (ör. yanlış parola).
 type APIError struct {
-	Message string `json:"message"`
-	Code    int    `json:"code"`
+	Message    string `json:"message"`
+	Code       int    `json:"code"`
+	WrongEmail bool   `json:"wrongEmail"`
+	WrongPass  bool   `json:"wrongPass"`
 }
 
 func (e *APIError) Error() string { return e.Message }
@@ -73,7 +75,26 @@ func (c *Client) call(ctx context.Context, method string, body, out any) error {
 	return json.Unmarshal(cevap.Result, out)
 }
 
+// Login: e-posta yazıldığı gibi denenir; hesap bulunamazsa küçük harfle bir kez daha (iPad klavyesi baş harfi büyütebiliyor).
 func (c *Client) Login(ctx context.Context, email, password string) (Session, error) {
+	email = strings.TrimSpace(email)
+	s, err := c.login(ctx, email, password)
+	var ae *APIError
+	if errors.As(err, &ae) && ae.WrongEmail && strings.ToLower(email) != email {
+		s, err = c.login(ctx, strings.ToLower(email), password)
+	}
+	if errors.As(err, &ae) {
+		switch {
+		case ae.WrongEmail:
+			ae.Message = "Bu e-postayla bir Stremio hesabı bulunamadı: " + email
+		case ae.WrongPass:
+			ae.Message = "Parola yanlış."
+		}
+	}
+	return s, err
+}
+
+func (c *Client) login(ctx context.Context, email, password string) (Session, error) {
 	var s Session
 	err := c.call(ctx, "login", map[string]any{"type": "Login", "email": email, "password": password, "facebook": false}, &s)
 	if err == nil && s.AuthKey == "" {

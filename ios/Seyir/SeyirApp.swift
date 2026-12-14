@@ -102,7 +102,7 @@ struct LoginView: View {
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
             VStack(spacing: 10) {
                 TextField("E-posta", text: $email)
-                    .textContentType(.username).keyboardType(.emailAddress)
+                    .textContentType(.emailAddress).keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("Parola", text: $password).textContentType(.password)
                     .onSubmit(submit)

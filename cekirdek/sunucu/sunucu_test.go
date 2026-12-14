@@ -53,8 +53,12 @@ func sahte(t *testing.T) (api *httptest.Server, kayitlar *[]map[string]any) {
 		}
 		switch r.URL.Path {
 		case "/api/login":
+			if b["email"] != "a@b.c" {
+				json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": "User not found", "code": 2, "wrongEmail": true}})
+				return
+			}
 			if b["password"] != "dogru" {
-				json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": "Wrong passphrase", "code": 2}})
+				json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": "Wrong passphrase", "code": 2, "wrongPass": true}})
 				return
 			}
 			yaz(map[string]any{"authKey": "anahtar", "user": map[string]any{"_id": "u1", "email": b["email"]}})
@@ -132,11 +136,15 @@ func TestGirisVeEklentiler(t *testing.T) {
 	sahte(t)
 	s := baslat(t)
 	var hata map[string]string
-	if k := iste(t, s, "POST", "/api/login", `{"email":"a@b.c","password":"yanlis"}`, false, &hata); k != 401 || hata["error"] != "Wrong passphrase" {
+	if k := iste(t, s, "POST", "/api/login", `{"email":"a@b.c","password":"yanlis"}`, false, &hata); k != 401 || hata["error"] != "Parola yanlış." {
+		t.Fatal(k, hata)
+	}
+	if k := iste(t, s, "POST", "/api/login", `{"email":"x@b.c","password":"dogru"}`, false, &hata); k != 401 || hata["error"] != "Bu e-postayla bir Stremio hesabı bulunamadı: x@b.c" {
 		t.Fatal(k, hata)
 	}
 	var ses stremio.Session
-	if k := iste(t, s, "POST", "/api/login", `{"email":"a@b.c","password":"dogru"}`, false, &ses); k != 200 || ses.AuthKey != "anahtar" {
+	// iPad klavyesinin büyüttüğü baş harf ve sondaki boşluk: küçük harfle yeniden denenir
+	if k := iste(t, s, "POST", "/api/login", `{"email":" A@b.c ","password":"dogru"}`, false, &ses); k != 200 || ses.AuthKey != "anahtar" {
 		t.Fatal(k, ses)
 	}
 	if k := iste(t, s, "GET", "/api/addons", "", false, nil); k != 401 {
