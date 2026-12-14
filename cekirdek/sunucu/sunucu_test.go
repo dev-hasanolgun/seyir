@@ -32,6 +32,11 @@ func sahte(t *testing.T) (api *httptest.Server, kayitlar *[]map[string]any) {
 	}))
 	t.Cleanup(esk.Close)
 	tor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// gerçek Torrentio gibi: Go'nun varsayılan kimliğine 403
+		if strings.HasPrefix(r.UserAgent(), "Go-http-client") {
+			w.WriteHeader(403)
+			return
+		}
 		switch r.URL.Path {
 		case "/stream/series/tt5:1:1.json":
 			io.WriteString(w, `{"streams":[{"name":"Torrentio\n1080p","title":"Dizi S01E01","infoHash":"08ADA5A7A6183AAE1E09D831DF6748D566095A10","fileIdx":3,"sources":["tracker:udp://t.example:1337/announce","dht:08ada5a7"],"behaviorHints":{"filename":"dizi.mkv"}},{"name":"YT","ytId":"abc"},{"name":"Doğrudan","url":"https://cdn.example/x.mp4"}]}`)
@@ -71,6 +76,9 @@ func sahte(t *testing.T) (api *httptest.Server, kayitlar *[]map[string]any) {
 					}}},
 				map[string]any{"transportUrl": tor.URL + "/manifest.json", "manifest": map[string]any{"id": "torrentio", "name": "Torrentio", "types": []string{"movie", "series"},
 					"resources": []any{map[string]any{"name": "stream", "types": []string{"movie", "series"}, "idPrefixes": []string{"tt"}}, map[string]any{"name": "subtitles", "types": []string{"series"}}}}},
+				// bilgisayardaki Stremio'nun yerel eklentisi: iPad'de atlanmalı
+				map[string]any{"transportUrl": "http://127.0.0.1:11470/local-addon/manifest.json", "manifest": map[string]any{"id": "local", "name": "Local Files", "types": []string{"movie", "series"},
+					"resources": []any{"stream"}}},
 			}})
 		case "/api/datastoreGet":
 			ids, _ := b["ids"].([]any)

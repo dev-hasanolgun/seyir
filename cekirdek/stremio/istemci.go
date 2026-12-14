@@ -21,8 +21,21 @@ type Client struct {
 	HTTP *http.Client
 }
 
+// UserAgent: bazı eklentiler (Torrentio, Cloudflare arkasında) Go'nun varsayılan kimliğini 403 ile reddediyor.
+const UserAgent = "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+
+type uaTransport struct{ next http.RoundTripper }
+
+func (t uaTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Header.Get("User-Agent") == "" {
+		r = r.Clone(r.Context())
+		r.Header.Set("User-Agent", UserAgent)
+	}
+	return t.next.RoundTrip(r)
+}
+
 func NewClient() *Client {
-	return &Client{HTTP: &http.Client{Timeout: 20 * time.Second}}
+	return &Client{HTTP: &http.Client{Timeout: 20 * time.Second, Transport: uaTransport{http.DefaultTransport}}}
 }
 
 // ---------- hesap ----------
@@ -112,7 +125,14 @@ func (c *Client) Addons(ctx context.Context, authKey string) ([]Addon, error) {
 		Addons []Addon `json:"addons"`
 	}
 	err := c.call(ctx, "addonCollectionGet", map[string]any{"type": "AddonCollectionGet", "authKey": authKey, "update": true}, &r)
-	return r.Addons, err
+	// Bilgisayardaki Stremio'nun kendi yerel eklentileri (127.0.0.1:11470 vb.) iPad'de yok; atlanır.
+	out := r.Addons[:0]
+	for _, a := range r.Addons {
+		if !a.Local() {
+			out = append(out, a)
+		}
+	}
+	return out, err
 }
 
 // Library: ham kütüphane öğeleri. Ham tutulur: geri yazarken Stremio'nun bilmediğimiz alanları kaybolmasın.

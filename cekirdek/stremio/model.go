@@ -3,6 +3,7 @@ package stremio
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
 )
 
@@ -15,6 +16,17 @@ type Addon struct {
 // Base: eklentinin kaynak adreslerinin kökü (".../manifest.json" kırpılır).
 func (a Addon) Base() string {
 	return strings.TrimSuffix(strings.TrimSuffix(a.TransportURL, "/manifest.json"), "/")
+}
+
+// Local: bilgisayardaki Stremio uygulamasının kendi sunucusundaki eklenti (127.0.0.1:11470, ör. "Local Files").
+// Yalnız o bilgisayarda çalışır; iPad'de hep "connection refused" verir.
+func (a Addon) Local() bool {
+	u, err := url.Parse(a.TransportURL)
+	if err != nil {
+		return false
+	}
+	h := u.Hostname()
+	return u.Port() == "11470" && (h == "localhost" || strings.HasPrefix(h, "127.") || h == "::1")
 }
 
 type Manifest struct {
@@ -76,10 +88,10 @@ func (m Manifest) Supports(resource, typ, id string) bool {
 }
 
 type Catalog struct {
-	Type           string  `json:"type"`
-	ID             string  `json:"id"`
-	Name           string  `json:"name,omitempty"`
-	Extra          []Extra `json:"extra,omitempty"`
+	Type           string   `json:"type"`
+	ID             string   `json:"id"`
+	Name           string   `json:"name,omitempty"`
+	Extra          []Extra  `json:"extra,omitempty"`
 	ExtraSupported []string `json:"extraSupported,omitempty"`
 	ExtraRequired  []string `json:"extraRequired,omitempty"`
 }

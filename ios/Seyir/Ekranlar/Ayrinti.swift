@@ -213,7 +213,7 @@ struct StreamsSheet: View {
                 case .loading: ProgressView("Kaynaklar aranıyor…")
                 case .failed(let e): ContentUnavailable(title: "Kaynaklar alınamadı", message: e) { Task { await load() } }
                 case .ready(let groups) where groups.allSatisfy({ $0.streams.isEmpty }):
-                    ContentUnavailable(title: "Kaynak yok", message: groups.compactMap(\.error).first ?? "Eklentilerin bu içerik için bir şey bulamadı.", systemImage: "tray")
+                    ContentUnavailable(title: "Kaynak yok", message: noStreamsMessage(groups), systemImage: "tray")
                 case .ready(let groups):
                     List {
                         ForEach(groups.filter { !$0.streams.isEmpty }) { g in
@@ -244,6 +244,13 @@ struct StreamsSheet: View {
         } catch {
             state = .failed(error.localizedDescription)
         }
+    }
+
+    private func noStreamsMessage(_ groups: [StreamGroup]) -> String {
+        if groups.isEmpty { return "Hesabında bu içerik için kaynak veren bir eklenti yok (ör. Torrentio)." }
+        let errs: [String] = groups.compactMap { g in g.error.map { "\(g.addon): \($0)" } }
+        if errs.isEmpty { return "Eklentilerin bu içerik için bir şey bulamadı." }
+        return errs.joined(separator: "\n")
     }
 
     private func start(_ s: PlayStream) {
