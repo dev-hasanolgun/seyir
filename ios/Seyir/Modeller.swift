@@ -141,6 +141,7 @@ struct EngineStat: Decodable {
     let name: String?
     let peers: Int
     let seeders: Int
+    let known: Int?
     let downBps: Double
     let upBps: Double
     let completed: Int64

@@ -52,6 +52,10 @@ type item struct {
 	prevAt         time.Time
 	prevDown, prevUp int64
 	downBps, upBps float64
+	// eş besleme (besle.go)
+	trackers []string
+	swarm    map[string]*swarmPeer
+	feeding  bool
 }
 
 const workDir = "torrent"
@@ -81,12 +85,12 @@ func New(dataDir string, s Settings) (*Engine, error) {
 	cfg.Seed = false
 	cfg.UploadRateLimiter = e.up
 	cfg.EstablishedConnsPerTorrent = 80
-	// Eşlere daha hızlı bağlan: çoğu adres ulaşılmaz, beklemek yerine sıradakine geçilir (Ubuntu torrentinde ölçüldü).
-	cfg.HalfOpenConnsPerTorrent = 100
-	cfg.TotalHalfOpenConns = 200
-	cfg.DialRateLimiter = rate.NewLimiter(60, 60)
-	cfg.MinDialTimeout = 2 * time.Second
-	cfg.NominalDialTimeout = 6 * time.Second
+	// Aynı anda daha çok eş denenir; ev kullanıcıları yavaş cevap verdiği için zaman aşımı kısa tutulmaz.
+	// Bağlanamayan eşler kütüphanede silinir; besle.go onları aralıklarla yeniden dener.
+	cfg.HalfOpenConnsPerTorrent = 80
+	cfg.TotalHalfOpenConns = 160
+	cfg.DialRateLimiter = rate.NewLimiter(30, 30)
+	cfg.MinDialTimeout = 4 * time.Second
 	// UPnP: CGNAT arkasında işe yaramaz; iOS'ta da "yerel ağ" izni sorduruyor.
 	cfg.NoDefaultPortForwarding = true
 	if configHook != nil {
@@ -148,10 +152,15 @@ func (e *Engine) Add(ctx context.Context, hash string, trackers []string) (*torr
 	e.mu.Lock()
 	it := e.items[h.HexString()]
 	if it == nil {
-		it = &item{t: t}
+		it = &item{t: t, swarm: map[string]*swarmPeer{}}
 		e.items[h.HexString()] = it
 	}
+	it.trackers = mergeTrackers(it.trackers, trackers)
 	it.lastUsed = time.Now()
+	if !it.feeding {
+		it.feeding = true
+		go e.feed(it)
+	}
 	e.mu.Unlock()
 	select {
 	case <-t.GotInfo():
@@ -321,6 +330,7 @@ type Stat struct {
 	Name      string  `json:"name"`
 	Peers     int     `json:"peers"`
 	Seeders   int     `json:"seeders"`
+	Known     int     `json:"known"` // hatırlanan eş adresleri
 	DownBps   float64 `json:"downBps"`
 	UpBps     float64 `json:"upBps"`
 	Completed int64   `json:"completed"`
@@ -344,7 +354,7 @@ func (e *Engine) Stats() []Stat {
 		} else {
 			it.prevAt, it.prevDown, it.prevUp = now, down, up
 		}
-		st := Stat{Hash: h, Peers: s.ActivePeers, Seeders: s.ConnectedSeeders, DownBps: it.downBps, UpBps: it.upBps}
+		st := Stat{Hash: h, Peers: s.ActivePeers, Seeders: s.ConnectedSeeders, Known: len(it.swarm), DownBps: it.downBps, UpBps: it.upBps}
 		if it.t.Info() != nil {
 			st.Name, st.Completed, st.Length = it.t.Name(), it.t.BytesCompleted(), it.t.Length()
 		}

@@ -196,7 +196,7 @@ struct PlayerView: View {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.large)
                     Text(model.timeMs == 0 && model.request.stream.isTorrent ? "Torrent açılıyor…" : "Yükleniyor…")
-                    if let s = model.stat { Text("\(s.peers) eş · \(mbps(s.downBps))").font(.caption).foregroundStyle(.secondary) }
+                    if let s = model.stat { Text("\(s.peers) eş (\(s.known ?? 0) adres) · \(mbps(s.downBps))").font(.caption).foregroundStyle(.secondary) }
                 }
                 .padding(20)
                 .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
@@ -226,7 +226,7 @@ struct PlayerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.request.title).font(.headline).lineLimit(1)
                     if let s = model.stat {
-                        Text("\(s.peers) eş · ↓ \(mbps(s.downBps)) · ↑ \(mbps(s.upBps))").font(.caption).foregroundStyle(.secondary)
+                        Text("\(s.peers) eş (\(s.known ?? 0) adres) · ↓ \(mbps(s.downBps)) · ↑ \(mbps(s.upBps))").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.top, 10)

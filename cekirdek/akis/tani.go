@@ -26,7 +26,7 @@ func (e *Engine) Status() string {
 		fmt.Fprintf(&b, "  %s\n", l)
 	}
 	for _, st := range e.Stats() {
-		fmt.Fprintf(&b, "Torrent %s: eş %d (seed %d), ↓ %.1f Mbit/s, inen %.1f MB / %.1f MB\n", st.Hash[:8], st.Peers, st.Seeders, st.DownBps/1e6, float64(st.Completed)/1e6, float64(st.Length)/1e6)
+		fmt.Fprintf(&b, "Torrent %s: eş %d (seed %d, bilinen adres %d), ↓ %.1f Mbit/s, inen %.1f MB / %.1f MB\n", st.Hash[:8], st.Peers, st.Seeders, st.Known, st.DownBps/1e6, float64(st.Completed)/1e6, float64(st.Length)/1e6)
 	}
 	fmt.Fprintf(&b, "\nAğ arayüzleri:\n")
 	if ifs, err := net.Interfaces(); err == nil {
