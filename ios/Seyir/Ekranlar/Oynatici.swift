@@ -110,7 +110,13 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         case .buffering, .opening: buffering = !player.isPlaying
         case .playing: buffering = false; readTracks()
         case .error: failed = "Video açılamadı. Başka bir kaynak dene."
-        case .ended: Task { await save(ended: true) }
+        case .ended, .stopped:
+            // hiç oynamadan bittiyse kaynak boş yanıt verdi demektir: sonsuz "yükleniyor" yerine hata
+            if timeMs < 1000 && lengthMs == 0 && failed == nil {
+                failed = "Video açılamadı (kaynak veri vermedi). Başka bir kaynak dene; sorun sürerse steteskop simgesinden tanılamayı paylaş."
+            } else if player.state == .ended {
+                Task { await save(ended: true) }
+            }
         default: break
         }
     }

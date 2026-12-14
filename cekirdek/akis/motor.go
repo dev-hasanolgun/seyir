@@ -4,8 +4,10 @@ package akis
 import (
 	"context"
 	"errors"
+	"io"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"math"
 	"net/http"
 	"os"
@@ -69,7 +71,12 @@ func New(dataDir string, s Settings) (*Engine, error) {
 		ClientBaseDir:   dir,
 		TorrentDirMaker: func(base string, _ *metainfo.Info, ih metainfo.Hash) string { return filepath.Join(base, ih.HexString()) },
 		PieceCompletion: storage.NewMapPieceCompletion(),
+		// mmap dosyanın tamamını belleğe eşler; iOS bir uygulamaya 19 GB'lık eşleme vermiyor,
+		// okuma hata verip VLC'ye boş yanıt gidiyordu (4K filmlerde). Klasik okuma/yazma kullanılır.
+		DisableMmap: true,
+		Logger:      slog.New(e.logHandler()),
 	})
+	cfg.Slogger = slog.New(e.logHandler())
 	cfg.ListenPort = 0
 	cfg.Seed = false
 	cfg.UploadRateLimiter = e.up
@@ -192,8 +199,14 @@ func (e *Engine) ServeFile(w http.ResponseWriter, r *http.Request, hash string, 
 		e.logRequest(fmt.Sprintf("%s %s %s → %d, %.1f MB, %.1f sn, %v", start.Format("15:04:05"), hash[:8],
 			cmpOr(r.Header.Get("Range"), "tamamı"), cw.code, float64(cw.n)/1e6, time.Since(start).Seconds(), context.Cause(r.Context())))
 	}()
-	rd := f.NewReader()
-	defer rd.Close()
+	tr := f.NewReader()
+	defer tr.Close()
+	rd := &errReader{Reader: tr}
+	defer func() {
+		if rd.err != nil {
+			e.logRequest("  okuma hatası: " + rd.err.Error())
+		}
+	}()
 	rd.SetContext(r.Context())
 	rd.SetResponsive()
 	ra := f.Length() / 200
@@ -201,6 +214,51 @@ func (e *Engine) ServeFile(w http.ResponseWriter, r *http.Request, hash string, 
 	w.Header().Set("content-type", mimeOf(f.DisplayPath()))
 	http.ServeContent(w, r, path.Base(f.DisplayPath()), time.Time{}, rd)
 }
+
+// errReader: http.ServeContent okuma hatasını yutar; tanılama için saklanır.
+type errReader struct {
+	torrent.Reader
+	err error
+}
+
+func (r *errReader) Read(b []byte) (int, error) {
+	n, err := r.Reader.Read(b)
+	if err != nil && err != io.EOF {
+		r.err = err
+	}
+	return n, err
+}
+
+// logHandler: torrent kütüphanesinin uyarı ve hatalarını tanılama günlüğüne yazar.
+func (e *Engine) logHandler() slog.Handler { return &ringHandler{e: e} }
+
+type ringHandler struct {
+	e     *Engine
+	attrs []slog.Attr
+}
+
+func (h *ringHandler) Enabled(_ context.Context, l slog.Level) bool { return l >= slog.LevelWarn }
+func (h *ringHandler) Handle(_ context.Context, r slog.Record) error {
+	if strings.Contains(r.Message, "could not find offer") { // webtorrent gürültüsü
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString(r.Time.Format("15:04:05 ") + r.Level.String() + " " + r.Message)
+	for _, a := range h.attrs {
+		b.WriteString(" " + a.String())
+	}
+	r.Attrs(func(a slog.Attr) bool { b.WriteString(" " + a.String()); return true })
+	s := b.String()
+	if len(s) > 300 {
+		s = s[:300]
+	}
+	h.e.logRequest("  " + s)
+	return nil
+}
+func (h *ringHandler) WithAttrs(as []slog.Attr) slog.Handler {
+	return &ringHandler{e: h.e, attrs: append(append([]slog.Attr{}, h.attrs...), as...)}
+}
+func (h *ringHandler) WithGroup(string) slog.Handler { return h }
 
 type countingWriter struct {
 	http.ResponseWriter
@@ -229,8 +287,8 @@ func (e *Engine) logRequest(s string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.reqLog = append(e.reqLog, s)
-	if len(e.reqLog) > 40 {
-		e.reqLog = e.reqLog[len(e.reqLog)-40:]
+	if len(e.reqLog) > 80 {
+		e.reqLog = e.reqLog[len(e.reqLog)-80:]
 	}
 }
 
